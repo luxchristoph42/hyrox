@@ -1,0 +1,10 @@
+{
+  "name": "HYROX Judge",
+  "short_name": "HYROX Judge",
+  "description": "KI-Technik-Check & Rep-Counter für HYROX",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#111111",
+  "theme_color": "#111111",
+  "orientation": "portrait"
+}
