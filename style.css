@@ -16,7 +16,7 @@ body {
 
 header {
   text-align: center;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 header h1 {
@@ -30,7 +30,7 @@ header h1 span {
 
 header p {
   color: #aaaaaa;
-  font-size: 0.9rem;
+  font-size: 0.85rem;
 }
 
 main {
@@ -38,18 +38,18 @@ main {
   max-width: 500px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .stats {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: 10px;
 }
 
 .card {
   background: #1e1e1e;
-  padding: 14px;
+  padding: 12px;
   border-radius: 12px;
   text-align: center;
   border: 2px solid #333;
@@ -60,13 +60,13 @@ main {
 
 .card .label {
   display: block;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   color: #bbb;
   margin-bottom: 4px;
 }
 
 .card .value {
-  font-size: 2.4rem;
+  font-size: 2.2rem;
   font-weight: bold;
 }
 
@@ -97,9 +97,21 @@ video, canvas {
   object-fit: cover;
 }
 
+.countdown-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 6rem;
+  font-weight: 900;
+  color: #ffcc00;
+  z-index: 10;
+}
+
 .controls {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -111,9 +123,58 @@ video, canvas {
   font-weight: bold;
   cursor: pointer;
   text-align: center;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
 }
 
 .btn.primary { background: #ffcc00; color: #000; }
 .btn.secondary { background: #2c2c2c; color: #fff; }
-.btn.ghost { background: transparent; border: 1px solid #444; color: #aaa; }
+.btn.finish { background: #00c853; color: #000; }
+.btn.ghost { background: transparent; border: 1px solid #444; color: #aaa; flex: 0.5; }
+.full-width { width: 100%; margin-top: 16px; }
+
+/* Report Modal */
+.modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 50;
+}
+
+.modal-content {
+  background: #1b1b1b;
+  border: 2px solid #ffcc00;
+  border-radius: 16px;
+  padding: 24px;
+  width: 100%;
+  max-width: 400px;
+  text-align: center;
+}
+
+.modal-content h2 { letter-spacing: 1px; }
+.subtitle { color: #999; font-size: 0.85rem; margin-bottom: 18px; }
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.sum-box {
+  background: #252525;
+  padding: 12px 6px;
+  border-radius: 10px;
+}
+
+.sum-num { display: block; font-size: 1.6rem; font-weight: bold; }
+.sum-label { font-size: 0.75rem; color: #bbb; }
+.valid-text { color: #00e676; }
+.invalid-text { color: #ff5252; }
+.accent-text { color: #ffcc00; }
+.feedback-text { font-size: 0.9rem; color: #ddd; line-height: 1.4; }
+
+.hidden { display: none !important; }
