@@ -1,9 +1,10 @@
-import {
-  PoseLandmarker,
-  FilesetResolver,
-  DrawingUtils
-} from "https://jsdelivr.net";
+// WICHTIG: Die URLs werden hier per "+" zusammengesetzt, damit sie nicht gekürzt werden!
+const CDN_BASE = "https://jsdelivr.net";
+const BUNDLE_URL = CDN_BASE + "/vision_bundle.mjs";
+const WASM_URL = CDN_BASE + "/wasm";
+const MODEL_URL = "https://googleapis.com";
 
+// HTML-Elemente aus der index.html verknüpfen
 const video = document.getElementById("video");
 const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
@@ -12,12 +13,16 @@ const validCountEl = document.getElementById("validCount");
 const noRepCountEl = document.getElementById("noRepCount");
 
 let poseLandmarker = null;
+let DrawingUtilsClass = null;
+let PoseLandmarkerClass = null;
+
 let validReps = 0;
 let noReps = 0;
 let isSquatting = false;
 let reachedDepth = false;
 let isLoopRunning = false;
 
+// Audio-Feedback erzeugen (funktioniert ohne MP3-Dateien)
 function playBeep(frequency, duration = 150) {
   try {
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -32,72 +37,104 @@ function playBeep(frequency, duration = 150) {
   }
 }
 
-// 1. MediaPipe KI-Modell mit vollständigen Pfaden laden
+// 1. MediaPipe KI-Bibliothek und Modell dynamisch laden
 async function initPoseLandmarker() {
   try {
-    statusBadge.textContent = "Lade KI-Modell...";
-    const vision = await FilesetResolver.forVisionTasks(
-      "https://jsdelivr.net"
-    );
-    poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+    statusBadge.textContent = "1/2 Lade MediaPipe Bibliothek...";
+    const visionModule = await import(BUNDLE_URL);
+    PoseLandmarkerClass = visionModule.PoseLandmarker;
+    DrawingUtilsClass = visionModule.DrawingUtils;
+    const FilesetResolver = visionModule.FilesetResolver;
+
+    statusBadge.textContent = "2/2 Lade KI-Modell...";
+    const vision = await FilesetResolver.forVisionTasks(WASM_URL);
+    
+    poseLandmarker = await PoseLandmarkerClass.createFromOptions(vision, {
       baseOptions: {
-        modelAssetPath:
-          "https://googleapis.com",
+        modelAssetPath: MODEL_URL,
         delegate: "GPU"
       },
       runningMode: "VIDEO",
       numPoses: 1
     });
+
     statusBadge.textContent = "KI bereit! Jetzt Kamera starten.";
     statusBadge.style.background = "#005533";
   } catch (err) {
     statusBadge.textContent = "KI-Fehler: " + err.message;
     statusBadge.style.background = "#881111";
+    console.error(err);
   }
 }
 
 initPoseLandmarker();
 
-// 2. Live-Kamera starten
+// 2. Live-Kamera auf dem Smartphone starten
 document.getElementById("webcamBtn").addEventListener("click", async () => {
-  statusBadge.textContent = "Frage Kamera an...";
+  statusBadge.textContent = "Frage Kamera-Zugriff an...";
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    statusBadge.textContent = "Fehler: Kamera nur über HTTPS verfügbar!";
+    statusBadge.style.background = "#881111";
+    return;
+  }
 
   try {
+    // Laufende Streams vorher sauber beenden
     if (video.srcObject) {
-      video.srcObject.getTracks().forEach((t) => t.stop());
+      video.srcObject.getTracks().forEach((track) => track.stop());
     }
 
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: "environment" } },
-      audio: false
-    });
+    // Rückkamera anfordern (mit Fallback, falls nicht vorhanden)
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false
+      });
+    } catch {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: false
+      });
+    }
 
     video.srcObject = stream;
     await video.play();
     statusBadge.textContent = "Live-Kamera aktiv! Seitlich hinstellen.";
-    if (!isLoopRunning) predictLoop();
+    statusBadge.style.background = "#005533";
+
+    if (!isLoopRunning) {
+      predictLoop();
+    }
   } catch (err) {
     statusBadge.textContent = "Kamera-Fehler: " + err.name + " – " + err.message;
     statusBadge.style.background = "#881111";
+    console.error(err);
   }
 });
 
-// 3. Video aus Galerie hochladen
+// 3. Video aus Handy-Galerie hochladen
 document.getElementById("videoUpload").addEventListener("change", async (e) => {
   const file = e.target.files[0];
   if (!file) return;
+
   if (video.srcObject) {
-    video.srcObject.getTracks().forEach((t) => t.stop());
+    video.srcObject.getTracks().forEach((track) => track.stop());
     video.srcObject = null;
   }
+
   video.src = URL.createObjectURL(file);
   video.loop = true;
   await video.play();
-  statusBadge.textContent = "Video läuft...";
-  if (!isLoopRunning) predictLoop();
+  statusBadge.textContent = "Video-Analyse läuft...";
+
+  if (!isLoopRunning) {
+    predictLoop();
+  }
 });
 
-// 4. Reset-Button
+// 4. Zähler zurücksetzen
 document.getElementById("resetBtn").addEventListener("click", () => {
   validReps = 0;
   noReps = 0;
@@ -107,15 +144,15 @@ document.getElementById("resetBtn").addEventListener("click", () => {
   statusBadge.style.background = "#222";
 });
 
-// 5. Haupt-Analyseschleife
+// 5. Hauptschleife: Zeichnet Skelett auf jedes Videobild
 function predictLoop() {
   isLoopRunning = true;
-  const drawingUtils = new DrawingUtils(ctx);
   let lastVideoTime = -1;
 
   function render() {
     if (
       poseLandmarker &&
+      DrawingUtilsClass &&
       video.readyState >= 2 &&
       video.currentTime !== lastVideoTime &&
       !video.paused
@@ -129,11 +166,15 @@ function predictLoop() {
 
       if (results.landmarks && results.landmarks.length > 0) {
         const landmarks = results.landmarks[0];
+        const drawingUtils = new DrawingUtilsClass(ctx);
+
+        // Gelbe Gelenkpunkte und weiße Verbindungslinien zeichnen
         drawingUtils.drawLandmarks(landmarks, { color: "#ffcc00", radius: 4 });
-        drawingUtils.drawConnectors(landmarks, PoseLandmarker.POSE_CONNECTIONS, {
+        drawingUtils.drawConnectors(landmarks, PoseLandmarkerClass.POSE_CONNECTIONS, {
           color: "#ffffff",
           lineWidth: 2
         });
+
         evaluateWallBallSquat(landmarks);
       }
     }
@@ -142,8 +183,9 @@ function predictLoop() {
   render();
 }
 
-// 6. HYROX Wall-Ball Logik
+// 6. HYROX Wall-Ball Regelwerk (Seitenansicht: Hüfte unter Knie)
 function evaluateWallBallSquat(landmarks) {
+  // Die besser sichtbare Körperseite wählen (links: 23/25/27, rechts: 24/26/28)
   const leftVisibility = landmarks[23].visibility + landmarks[25].visibility;
   const rightVisibility = landmarks[24].visibility + landmarks[26].visibility;
 
@@ -151,9 +193,11 @@ function evaluateWallBallSquat(landmarks) {
   const knee = leftVisibility > rightVisibility ? landmarks[25] : landmarks[26];
   const ankle = leftVisibility > rightVisibility ? landmarks[27] : landmarks[28];
 
+  // Im Bild ist Y=0 oben und Y=1 unten -> hip.y > knee.y bedeutet Hüfte ist tiefer als Knie
   const hipKneeDiff = knee.y - hip.y;
   const legLength = Math.abs(ankle.y - knee.y);
 
+  // Kniebeuge beginnt
   if (hipKneeDiff < legLength * 0.25 && !isSquatting) {
     isSquatting = true;
     reachedDepth = false;
@@ -161,12 +205,14 @@ function evaluateWallBallSquat(landmarks) {
     statusBadge.style.background = "#333";
   }
 
+  // HYROX-Tiefe erreicht
   if (isSquatting && hip.y > knee.y) {
     reachedDepth = true;
     statusBadge.textContent = "TIEFE ERREICHT! (OK)";
     statusBadge.style.background = "#006633";
   }
 
+  // Wieder komplett aufgestanden -> Rep bewerten
   if (isSquatting && hipKneeDiff > legLength * 0.45) {
     if (reachedDepth) {
       validReps++;
