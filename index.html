@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HYROX Judge – Wall Ball Check</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>HYROX <span>JUDGE</span></h1>
+    <p>Station: Wall Balls (Squat-Tiefe: Hüfte unter Knie)</p>
+  </header>
+
+  <main>
+    <div class="stats">
+      <div class="card valid">
+        <span class="label">GÜLTIGE REPS</span>
+        <span id="validCount" class="value">0</span>
+      </div>
+      <div class="card invalid">
+        <span class="label">NO-REPS (ZU FLACH)</span>
+        <span id="noRepCount" class="value">0</span>
+      </div>
+    </div>
+
+    <div id="statusBadge" class="status-badge">Warte auf Kamera oder Video...</div>
+
+    <div class="video-container">
+      <video id="video" playsinline muted></video>
+      <canvas id="canvas"></canvas>
+    </div>
+
+    <div class="controls">
+      <button id="webcamBtn" class="btn primary">Live-Kamera starten</button>
+      <label class="btn secondary">
+        Video hochladen
+        <input type="file" id="videoUpload" accept="video/*" hidden />
+      </label>
+      <button id="resetBtn" class="btn ghost">Reset</button>
+    </div>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
