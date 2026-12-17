@@ -2,14 +2,16 @@
 <html lang="de">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#111111" />
   <title>HYROX Judge – Wall Ball Check</title>
+  <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <header>
     <h1>HYROX <span>JUDGE</span></h1>
-    <p>Station: Wall Balls (Squat-Tiefe: Hüfte unter Knie)</p>
+    <p>Station: Wall Balls (Hüfte unter Knie-Linie)</p>
   </header>
 
   <main>
@@ -29,17 +31,49 @@
     <div class="video-container">
       <video id="video" autoplay playsinline muted></video>
       <canvas id="canvas"></canvas>
+      <!-- 3-Sekunden-Countdown Overlay -->
+      <div id="countdownOverlay" class="countdown-overlay hidden">3</div>
     </div>
 
     <div class="controls">
-      <button id="webcamBtn" class="btn primary">Live-Kamera starten</button>
+      <button id="webcamBtn" class="btn primary">Live-Kamera (3s Timer)</button>
       <label class="btn secondary">
         Video hochladen
         <input type="file" id="videoUpload" accept="video/*" hidden />
       </label>
+    </div>
+
+    <div class="controls">
+      <button id="finishSetBtn" class="btn finish">Satz beenden & Report</button>
       <button id="resetBtn" class="btn ghost">Reset</button>
     </div>
   </main>
+
+  <!-- Satz-Zusammenfassung (Modal) -->
+  <div id="summaryModal" class="modal hidden">
+    <div class="modal-content">
+      <h2>SATZ-REPORT</h2>
+      <p class="subtitle">HYROX Wall Balls</p>
+      
+      <div class="summary-grid">
+        <div class="sum-box">
+          <span class="sum-num valid-text" id="sumValid">0</span>
+          <span class="sum-label">Gültig</span>
+        </div>
+        <div class="sum-box">
+          <span class="sum-num invalid-text" id="sumInvalid">0</span>
+          <span class="sum-label">No-Reps</span>
+        </div>
+        <div class="sum-box">
+          <span class="sum-num accent-text" id="sumQuote">0%</span>
+          <span class="sum-label">Sauberkeit</span>
+        </div>
+      </div>
+
+      <p id="sumFeedback" class="feedback-text"></p>
+      <button id="closeModalBtn" class="btn primary full-width">Weiter trainieren</button>
+    </div>
+  </div>
 
   <script type="module" src="app.js"></script>
 </body>
