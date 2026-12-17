@@ -1,4 +1,4 @@
-// WICHTIG: Die URLs werden über Array-Bausteine zusammengesetzt, damit sie nicht gekürzt werden!
+// URLs über Array-Bausteine zusammensetzen, damit nichts abgeschnitten wird
 const CDN_BASE = [
   "https:",
   "",
@@ -23,13 +23,22 @@ const MODEL_URL = [
   "pose_landmarker_lite.task"
 ].join("/");
 
-// HTML-Elemente aus der index.html verknüpfen
+// PWA Service Worker registrieren
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").catch((err) => {
+    console.warn("SW Registrierung fehlgeschlagen:", err);
+  });
+}
+
+// DOM-Elemente
 const video = document.getElementById("video");
 const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
 const statusBadge = document.getElementById("statusBadge");
 const validCountEl = document.getElementById("validCount");
 const noRepCountEl = document.getElementById("noRepCount");
+const countdownOverlay = document.getElementById("countdownOverlay");
+const summaryModal = document.getElementById("summaryModal");
 
 let poseLandmarker = null;
 let DrawingUtilsClass = null;
@@ -40,8 +49,8 @@ let noReps = 0;
 let isSquatting = false;
 let reachedDepth = false;
 let isLoopRunning = false;
+let isCountingActive = false; // Aktiv erst nach Ablauf des Countdowns
 
-// Audio-Feedback erzeugen (funktioniert ohne MP3-Dateien)
 function playBeep(frequency, duration = 150) {
   try {
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -56,7 +65,7 @@ function playBeep(frequency, duration = 150) {
   }
 }
 
-// 1. MediaPipe KI-Bibliothek und Modell dynamisch laden
+// 1. MediaPipe KI laden
 async function initPoseLandmarker() {
   try {
     statusBadge.textContent = "1/2 Lade MediaPipe Bibliothek...";
@@ -77,34 +86,49 @@ async function initPoseLandmarker() {
       numPoses: 1
     });
 
-    statusBadge.textContent = "KI bereit! Jetzt Kamera starten.";
+    statusBadge.textContent = "KI bereit! Kamera starten & Position einnehmen.";
     statusBadge.style.background = "#005533";
   } catch (err) {
     statusBadge.textContent = "KI-Fehler: " + err.message;
     statusBadge.style.background = "#881111";
-    console.error(err);
   }
 }
 
 initPoseLandmarker();
 
-// 2. Live-Kamera auf dem Smartphone starten
-document.getElementById("webcamBtn").addEventListener("click", async () => {
-  statusBadge.textContent = "Frage Kamera-Zugriff an...";
+// 3-Sekunden-Countdown bevor gezählt wird
+function startCountdown(seconds = 3) {
+  isCountingActive = false;
+  countdownOverlay.classList.remove("hidden");
+  let remaining = seconds;
+  countdownOverlay.textContent = remaining;
+  playBeep(520, 100);
 
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    statusBadge.textContent = "Fehler: Kamera nur über HTTPS verfügbar!";
-    statusBadge.style.background = "#881111";
-    return;
-  }
+  const timer = setInterval(() => {
+    remaining--;
+    if (remaining > 0) {
+      countdownOverlay.textContent = remaining;
+      playBeep(520, 100);
+    } else {
+      clearInterval(timer);
+      countdownOverlay.classList.add("hidden");
+      isCountingActive = true;
+      playBeep(880, 250);
+      statusBadge.textContent = "LOS GEHT'S! Seitlich squatten.";
+      statusBadge.style.background = "#005533";
+    }
+  }, 1000);
+}
+
+// 2. Live-Kamera starten + 3s Countdown
+document.getElementById("webcamBtn").addEventListener("click", async () => {
+  statusBadge.textContent = "Starte Kamera...";
 
   try {
-    // Laufende Streams vorher sauber beenden
     if (video.srcObject) {
       video.srcObject.getTracks().forEach((track) => track.stop());
     }
 
-    // Rückkamera anfordern (mit Fallback, falls nicht vorhanden)
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
@@ -112,28 +136,20 @@ document.getElementById("webcamBtn").addEventListener("click", async () => {
         audio: false
       });
     } catch {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: true,
-        audio: false
-      });
+      stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
     }
 
     video.srcObject = stream;
     await video.play();
-    statusBadge.textContent = "Live-Kamera aktiv! Seitlich hinstellen.";
-    statusBadge.style.background = "#005533";
-
-    if (!isLoopRunning) {
-      predictLoop();
-    }
+    if (!isLoopRunning) predictLoop();
+    startCountdown(3);
   } catch (err) {
-    statusBadge.textContent = "Kamera-Fehler: " + err.name + " – " + err.message;
+    statusBadge.textContent = "Kamera-Fehler: " + err.message;
     statusBadge.style.background = "#881111";
-    console.error(err);
   }
 });
 
-// 3. Video aus Handy-Galerie hochladen
+// 3. Video hochladen (ohne Countdown sofort starten)
 document.getElementById("videoUpload").addEventListener("change", async (e) => {
   const file = e.target.files[0];
   if (!file) return;
@@ -146,24 +162,53 @@ document.getElementById("videoUpload").addEventListener("change", async (e) => {
   video.src = URL.createObjectURL(file);
   video.loop = true;
   await video.play();
+  isCountingActive = true;
   statusBadge.textContent = "Video-Analyse läuft...";
-
-  if (!isLoopRunning) {
-    predictLoop();
-  }
+  if (!isLoopRunning) predictLoop();
 });
 
-// 4. Zähler zurücksetzen
+// 4. Satz beenden & Zusammenfassung anzeigen
+document.getElementById("finishSetBtn").addEventListener("click", () => {
+  isCountingActive = false;
+  const total = validReps + noReps;
+  const quote = total > 0 ? Math.round((validReps / total) * 100) : 0;
+
+  document.getElementById("sumValid").textContent = validReps;
+  document.getElementById("sumInvalid").textContent = noReps;
+  document.getElementById("sumQuote").textContent = quote + "%";
+
+  const feedbackEl = document.getElementById("sumFeedback");
+  if (total === 0) {
+    feedbackEl.textContent = "Noch keine Wiederholungen erfasst.";
+  } else if (quote >= 90) {
+    feedbackEl.textContent = "Wettkampf-Niveau! Fast jede Wiederholung sauber unter parallel.";
+  } else if (quote >= 70) {
+    feedbackEl.textContent = "Guter Satz, aber achte bei Ermüdung darauf, die Hüfte tiefer zu setzen.";
+  } else {
+    feedbackEl.textContent = "Viele No-Reps – reduziere das Tempo und geh bewusst tiefer in den Squat.";
+  }
+
+  summaryModal.classList.remove("hidden");
+});
+
+document.getElementById("closeModalBtn").addEventListener("click", () => {
+  summaryModal.classList.add("hidden");
+  isCountingActive = true;
+});
+
+// 5. Reset-Button
 document.getElementById("resetBtn").addEventListener("click", () => {
   validReps = 0;
   noReps = 0;
+  isSquatting = false;
+  reachedDepth = false;
   validCountEl.textContent = "0";
   noRepCountEl.textContent = "0";
   statusBadge.textContent = "Zähler zurückgesetzt.";
   statusBadge.style.background = "#222";
 });
 
-// 5. Hauptschleife: Zeichnet Skelett auf jedes Videobild
+// 6. Haupt-Analyseschleife
 function predictLoop() {
   isLoopRunning = true;
   let lastVideoTime = -1;
@@ -187,7 +232,6 @@ function predictLoop() {
         const landmarks = results.landmarks[0];
         const drawingUtils = new DrawingUtilsClass(ctx);
 
-        // Gelbe Gelenkpunkte und weiße Verbindungslinien zeichnen
         drawingUtils.drawLandmarks(landmarks, { color: "#ffcc00", radius: 4 });
         drawingUtils.drawConnectors(landmarks, PoseLandmarkerClass.POSE_CONNECTIONS, {
           color: "#ffffff",
@@ -202,9 +246,8 @@ function predictLoop() {
   render();
 }
 
-// 6. HYROX Wall-Ball Regelwerk (Seitenansicht: Hüfte unter Knie)
+// 7. HYROX Wall-Ball Logik + Visuelle Knie-Referenzlinie
 function evaluateWallBallSquat(landmarks) {
-  // Die besser sichtbare Körperseite wählen (links: 23/25/27, rechts: 24/26/28)
   const leftVisibility = landmarks[23].visibility + landmarks[25].visibility;
   const rightVisibility = landmarks[24].visibility + landmarks[26].visibility;
 
@@ -212,11 +255,26 @@ function evaluateWallBallSquat(landmarks) {
   const knee = leftVisibility > rightVisibility ? landmarks[25] : landmarks[26];
   const ankle = leftVisibility > rightVisibility ? landmarks[27] : landmarks[28];
 
-  // Im Bild ist Y=0 oben und Y=1 unten -> hip.y > knee.y bedeutet Hüfte ist tiefer als Knie
+  // Visuelle Knie-Referenzlinie (gestrichelt) auf das Canvas zeichnen
+  const kneeY = knee.y * canvas.height;
+  const hipIsDeepEnough = hip.y > knee.y;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.setLineDash([8, 6]);
+  ctx.moveTo(0, kneeY);
+  ctx.lineTo(canvas.width, kneeY);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = hipIsDeepEnough ? "#00e676" : "#ffcc00";
+  ctx.stroke();
+  ctx.restore();
+
+  // Erst zählen, wenn der Countdown abgelaufen ist
+  if (!isCountingActive) return;
+
   const hipKneeDiff = knee.y - hip.y;
   const legLength = Math.abs(ankle.y - knee.y);
 
-  // Kniebeuge beginnt
   if (hipKneeDiff < legLength * 0.25 && !isSquatting) {
     isSquatting = true;
     reachedDepth = false;
@@ -224,14 +282,12 @@ function evaluateWallBallSquat(landmarks) {
     statusBadge.style.background = "#333";
   }
 
-  // HYROX-Tiefe erreicht
-  if (isSquatting && hip.y > knee.y) {
+  if (isSquatting && hipIsDeepEnough) {
     reachedDepth = true;
     statusBadge.textContent = "TIEFE ERREICHT! (OK)";
     statusBadge.style.background = "#006633";
   }
 
-  // Wieder komplett aufgestanden -> Rep bewerten
   if (isSquatting && hipKneeDiff > legLength * 0.45) {
     if (reachedDepth) {
       validReps++;
