@@ -32,7 +32,7 @@ function playBeep(frequency, duration = 150) {
   }
 }
 
-// 1. MediaPipe KI-Modell laden
+// 1. MediaPipe KI-Modell mit vollständigen Pfaden laden
 async function initPoseLandmarker() {
   try {
     statusBadge.textContent = "Lade KI-Modell...";
@@ -58,7 +58,7 @@ async function initPoseLandmarker() {
 
 initPoseLandmarker();
 
-// 2. Live-Kamera auf Android Chrome starten
+// 2. Live-Kamera starten
 document.getElementById("webcamBtn").addEventListener("click", async () => {
   statusBadge.textContent = "Frage Kamera an...";
 
