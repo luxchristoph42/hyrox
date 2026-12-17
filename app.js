@@ -11,7 +11,7 @@ const statusBadge = document.getElementById("statusBadge");
 const validCountEl = document.getElementById("validCount");
 const noRepCountEl = document.getElementById("noRepCount");
 
-let poseLandmarker;
+let poseLandmarker = null;
 let validReps = 0;
 let noReps = 0;
 let isSquatting = false;
@@ -32,7 +32,7 @@ function playBeep(frequency, duration = 150) {
   }
 }
 
-// 1. MediaPipe KI-Modell mit vollständigen URLs laden
+// 1. MediaPipe KI-Modell laden
 async function initPoseLandmarker() {
   try {
     statusBadge.textContent = "Lade KI-Modell...";
@@ -48,53 +48,42 @@ async function initPoseLandmarker() {
       runningMode: "VIDEO",
       numPoses: 1
     });
-    statusBadge.textContent = "KI bereit! Starte Kamera oder lade ein Video hoch.";
+    statusBadge.textContent = "KI bereit! Jetzt Kamera starten.";
+    statusBadge.style.background = "#005533";
   } catch (err) {
-    statusBadge.textContent = "Fehler beim Laden der KI: " + err.message;
-    console.error(err);
+    statusBadge.textContent = "KI-Fehler: " + err.message;
+    statusBadge.style.background = "#881111";
   }
 }
 
 initPoseLandmarker();
 
-// 2. Live-Kamera starten (mit Fallback & klarer Fehlermeldung)
+// 2. Live-Kamera auf Android Chrome starten
 document.getElementById("webcamBtn").addEventListener("click", async () => {
-  if (!poseLandmarker) {
-    statusBadge.textContent = "Bitte kurz warten, KI lädt noch...";
-    return;
-  }
-
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    statusBadge.textContent = "Kamera blockiert! Nutze localhost oder HTTPS.";
-    return;
-  }
+  statusBadge.textContent = "Frage Kamera an...";
 
   try {
-    // Erst Rückkamera (Handy), falls nicht vorhanden jede verfügbare Kamera (Laptop)
-    let stream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
-        audio: false
-      });
-    } catch {
-      stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    if (video.srcObject) {
+      video.srcObject.getTracks().forEach((t) => t.stop());
     }
 
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" } },
+      audio: false
+    });
+
     video.srcObject = stream;
-    video.onloadedmetadata = () => {
-      video.play();
-      statusBadge.textContent = "Live-Kamera aktiv! Seitlich hinstellen.";
-      if (!isLoopRunning) predictLoop();
-    };
+    await video.play();
+    statusBadge.textContent = "Live-Kamera aktiv! Seitlich hinstellen.";
+    if (!isLoopRunning) predictLoop();
   } catch (err) {
-    statusBadge.textContent = "Kamera-Fehler: " + err.name + " (Berechtigung prüfen)";
-    console.error("Kamera-Fehler:", err);
+    statusBadge.textContent = "Kamera-Fehler: " + err.name + " – " + err.message;
+    statusBadge.style.background = "#881111";
   }
 });
 
 // 3. Video aus Galerie hochladen
-document.getElementById("videoUpload").addEventListener("change", (e) => {
+document.getElementById("videoUpload").addEventListener("change", async (e) => {
   const file = e.target.files[0];
   if (!file) return;
   if (video.srcObject) {
@@ -103,11 +92,9 @@ document.getElementById("videoUpload").addEventListener("change", (e) => {
   }
   video.src = URL.createObjectURL(file);
   video.loop = true;
-  video.onloadeddata = () => {
-    video.play();
-    statusBadge.textContent = "Video läuft...";
-    if (!isLoopRunning) predictLoop();
-  };
+  await video.play();
+  statusBadge.textContent = "Video läuft...";
+  if (!isLoopRunning) predictLoop();
 });
 
 // 4. Reset-Button
@@ -127,7 +114,12 @@ function predictLoop() {
   let lastVideoTime = -1;
 
   function render() {
-    if (video.readyState >= 2 && video.currentTime !== lastVideoTime && !video.paused) {
+    if (
+      poseLandmarker &&
+      video.readyState >= 2 &&
+      video.currentTime !== lastVideoTime &&
+      !video.paused
+    ) {
       lastVideoTime = video.currentTime;
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
