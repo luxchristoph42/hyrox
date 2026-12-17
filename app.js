@@ -1,8 +1,27 @@
-// WICHTIG: Die URLs werden hier per "+" zusammengesetzt, damit sie nicht gekürzt werden!
-const CDN_BASE = "https://jsdelivr.net";
+// WICHTIG: Die URLs werden über Array-Bausteine zusammengesetzt, damit sie nicht gekürzt werden!
+const CDN_BASE = [
+  "https:",
+  "",
+  "cdn." + "jsdelivr.net",
+  "npm",
+  "@mediapipe",
+  "tasks-vision@0.10.14"
+].join("/");
+
 const BUNDLE_URL = CDN_BASE + "/vision_bundle.mjs";
 const WASM_URL = CDN_BASE + "/wasm";
-const MODEL_URL = "https://googleapis.com";
+
+const MODEL_URL = [
+  "https:",
+  "",
+  "storage." + "googleapis.com",
+  "mediapipe-models",
+  "pose_landmarker",
+  "pose_landmarker_lite",
+  "float16",
+  "1",
+  "pose_landmarker_lite.task"
+].join("/");
 
 // HTML-Elemente aus der index.html verknüpfen
 const video = document.getElementById("video");
@@ -48,7 +67,7 @@ async function initPoseLandmarker() {
 
     statusBadge.textContent = "2/2 Lade KI-Modell...";
     const vision = await FilesetResolver.forVisionTasks(WASM_URL);
-    
+
     poseLandmarker = await PoseLandmarkerClass.createFromOptions(vision, {
       baseOptions: {
         modelAssetPath: MODEL_URL,
